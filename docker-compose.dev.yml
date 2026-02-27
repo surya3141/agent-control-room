@@ -1,0 +1,61 @@
+# ═══════════════════════════════════════════════════════════════
+#  Agent Control Room - Docker Compose (Development Override)
+#  Hot-reload, debug ports, and dev tooling
+# ═══════════════════════════════════════════════════════════════
+
+version: "3.9"
+
+services:
+  backend:
+    build:
+      target: base
+    volumes:
+      - ./backend:/app
+    command: >
+      sh -c "
+        pip install -r requirements.txt &&
+        alembic upgrade head &&
+        uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+      "
+    environment:
+      LOG_LEVEL: DEBUG
+
+  celery-worker:
+    build:
+      target: base
+    volumes:
+      - ./backend:/app
+    command: >
+      sh -c "
+        pip install -r requirements.txt &&
+        watchmedo auto-restart --directory=./app --pattern=*.py --recursive -- \
+        celery -A app.celery_app worker --loglevel=debug --concurrency=2 -Q default,quality,analytics
+      "
+
+  celery-beat:
+    build:
+      target: base
+    volumes:
+      - ./backend:/app
+    command: >
+      sh -c "
+        pip install -r requirements.txt &&
+        celery -A app.celery_app beat --loglevel=debug
+      "
+
+  frontend:
+    build:
+      target: deps
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: npm run dev
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_WS_URL: ws://localhost:8000
+
+  flower:
+    build:
+      target: base
+    volumes:
+      - ./backend:/app
